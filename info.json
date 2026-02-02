@@ -1,13 +1,13 @@
 {
-  "name": "biters-for-resources",
-  "version": "1.1.1",
-  "factorio_version" : "1.1",
-  "title": "Kill biters for resources",
+  "name": "biters-for-resources-rebalanced-and-extended",
+  "version": "1.2.0",
+  "factorio_version" : "2.0",
+  "title": "Kill biters for resources - rebalanced and extended",
   "author": "Bilka",
-  "description": "All resources are replaced by enemies that drop those resources when killed.",
+  "description": "All resources are replaced by enemies that drop those resources when killed. Features include elite enemies, evolution/distance-based loot bonuses, per-resource multipliers, and automatic mod support.",
   "dependencies": ["base"],
   "package":
-  { 
+  {
     "scripts":
     {
       "prepackage": "./scripts/extract_changes.sh",

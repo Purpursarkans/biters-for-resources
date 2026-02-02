@@ -1,4 +1,23 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.2.0
+Date: 2026-02-02
+  Features:
+    - Added elite enemy variants (5% spawn chance by default) with 3x HP, 3x damage, and 5x loot.
+    - Added evolution-based loot bonus: Higher evolution = more loot drops.
+    - Added optional distance-based loot bonus: Farther from spawn = more loot.
+    - Added bonus drop system: Random chance for extra items like science packs and plates.
+    - Added per-resource multipliers to fine-tune individual resource drop rates.
+    - Added worm and spawner base multiplier settings (previously hardcoded).
+    - Added automatic detection of modded resources from other mods.
+    - Added kill statistics tracking with /bfr-stats and /bfr-reset-stats commands.
+    - Added in-game tips-and-tricks entries explaining mod mechanics.
+  Changes:
+    - Refactored code to use centralized config.lua for all constants.
+    - Refactored graphics.lua to use loop-based picture generation.
+    - Fixed spawner loot not respecting size multiplier settings.
+    - Improved settings organization with logical grouping and ordering.
+    - Updated all locale strings with detailed descriptions and presets.
+---------------------------------------------------------------------------------------------------
 Version: 1.1.1
 Date: ????
   Changes:
