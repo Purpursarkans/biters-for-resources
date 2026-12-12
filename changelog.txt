@@ -1,4 +1,20 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.3.0
+Date: 2026-12-13
+  Major Features:
+    - Ported the mod to Factorio 2.1.
+    - Added automatic chart map tags with resource icons for discovered and newly built spawners (searchable via Ctrl+F on the map).
+  Changes:
+    - Reworked worm spawning: disabled broken noise-based autoplace that flooded the map with coal worms, and added distance-scaled spawning of matching resource worms directly inside enemy nests.
+    - Moved modded resource auto-detection to data-updates.lua so late-loading mods (such as Krastorio 2) are properly supported.
+  Bugfixes:
+    - Migrated loot prototypes to the unified Factorio 2.1 ItemProductPrototype format (type, name, independent_probability, amount_min, amount_max).
+    - Updated fluid barrel emptying recipe to use the categories array instead of category.
+    - Fixed elite enemy visuals so shadows and body layers render properly alongside a distinct golden shell highlight.
+    - Restricted resource auto-detection strictly to Nauvis to prevent wiping out scrap on Fulgora or custom ores on modded planets (such as Maraxsis).
+    - Added support for modern minable.results tables alongside legacy minable.result.
+    - Dynamically resolved item icons and sizes from prototypes instead of hardcoded __base__ paths.
+---------------------------------------------------------------------------------------------------
 Version: 1.2.0
 Date: 2026-02-02
   Features:
