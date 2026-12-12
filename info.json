@@ -4,7 +4,8 @@
   "factorio_version" : "2.1",
   "title": "Kill biters for resources - rebalanced and extended (2.1 fork)",
   "author": "Bilka",
-  "description": "All resources are replaced by enemies that drop those resources when killed. Features include elite enemies, evolution/distance-based loot bonuses, per-resource multipliers, and automatic mod support.",
+  "description": "All resources are replaced by enemies that drop those resources when killed. Ported to Factorio 2.1 with Space Age planetary protection, nest-guarded resource worms, searchable map tags, elite enemies, loot bonuses, and enhanced modded ore support.
+",
   "dependencies": ["base"],
   "package":
   {
