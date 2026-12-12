@@ -14,7 +14,7 @@ data:extend{
     type = "recipe",
     name = "empty-variant-crude-oil-barrel",
     localised_name = {"recipe-name.empty-variant-filled-barrel", barrel.localised_name},
-    category = "crafting-with-fluid",
+    categories = {"crafting-with-fluid"},
     energy_required = 0.2,
     subgroup = "empty-barrel",
     order = "c[empty-variant-crude-oil-barrel]",
@@ -38,3 +38,49 @@ data.raw.recipe["empty-variant-crude-oil-barrel"].icons[1].tint = util.copy(data
 data.raw.recipe["empty-variant-crude-oil-barrel"].icons[2].tint = data.raw.recipe["empty-variant-crude-oil-barrel"].icons[3].tint
 
 table.insert(data.raw["technology"]["fluid-handling"].effects, {type = "unlock-recipe", recipe = "empty-variant-crude-oil-barrel"})
+
+-- =============================================================================
+-- Auto-Detect Modded Resources (run in data-updates so all mods have loaded)
+-- =============================================================================
+
+local auto_detect_resources = settings.startup["biters-for-resources-auto-detect-resources"].value
+local nauvis_controls = data.raw.planet and data.raw.planet.nauvis
+  and data.raw.planet.nauvis.map_gen_settings
+  and data.raw.planet.nauvis.map_gen_settings.autoplace_controls
+
+local function get_resource_item(resource)
+  if not resource or not resource.minable then return nil end
+  if resource.minable.result then return resource.minable.result end
+  if resource.minable.results and resource.minable.results[1] then
+    local first = resource.minable.results[1]
+    if first.type == "item" and first.name then return first.name end
+    if type(first[1]) == "string" then return first[1] end
+  end
+  return nil
+end
+
+
+local config = require("__biters-for-resources-rebalanced-and-extended-fork__/config")
+
+local skip_resources = {
+  ["crude-oil"] = true
+}
+for _, res_name in ipairs(config.VANILLA_RESOURCES) do
+  skip_resources[res_name] = true
+end
+
+if auto_detect_resources and enemies_for_resource then
+  for name, resource in pairs(data.raw.resource) do
+    local is_on_nauvis = (not nauvis_controls) or (nauvis_controls[name] ~= nil)
+    local item_name = get_resource_item(resource)
+    if item_name
+       and resource.autoplace
+       and not skip_resources[name]
+       and is_on_nauvis
+       and data.raw.item[item_name]
+    then
+      log("Biters for Resources: Auto-detected modded resource '" .. name .. "'")
+      enemies_for_resource(name)
+    end
+  end
+end

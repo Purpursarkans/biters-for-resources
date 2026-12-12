@@ -1,7 +1,7 @@
 -- Graphics generation for Biters for Resources mod
 -- Refactored to use loop-based generation instead of hardcoded arrays
 
-local config = require("__biters-for-resources__/config")
+local config = require("__biters-for-resources-rebalanced-and-extended-fork__/config")
 
 local graphics = {}
 
@@ -53,7 +53,7 @@ graphics.enemy_decals = function(map_color, item_name)
   local enemy_decal = util.copy(data.raw["optimized-decorative"]["enemy-decal"])
   enemy_decal.name = enemy_decal.name .. "-" .. item_name
   enemy_decal.pictures = generate_pictures(
-    "__biters-for-resources__/graphics/enemy-decal/enemy-decal-",
+    "__biters-for-resources-rebalanced-and-extended-fork__/graphics/enemy-decal/enemy-decal-",
     config.ENEMY_DECAL_PICTURES
   )
 
@@ -61,7 +61,7 @@ graphics.enemy_decals = function(map_color, item_name)
   local enemy_decal_t = util.copy(data.raw["optimized-decorative"]["enemy-decal-transparent"])
   enemy_decal_t.name = enemy_decal_t.name .. "-" .. item_name
   enemy_decal_t.pictures = generate_pictures(
-    "__biters-for-resources__/graphics/enemy-decal/enemy-decal-t-",
+    "__biters-for-resources-rebalanced-and-extended-fork__/graphics/enemy-decal/enemy-decal-t-",
     config.ENEMY_DECAL_T_PICTURES
   )
 
@@ -69,7 +69,7 @@ graphics.enemy_decals = function(map_color, item_name)
   local shroom_decal = util.copy(data.raw["optimized-decorative"]["shroom-decal"])
   shroom_decal.name = shroom_decal.name .. "-" .. item_name
   shroom_decal.pictures = generate_pictures(
-    "__biters-for-resources__/graphics/shroom-decal/shroom-decal-",
+    "__biters-for-resources-rebalanced-and-extended-fork__/graphics/shroom-decal/shroom-decal-",
     config.SHROOM_DECAL_PICTURES,
     "extra-high"
   )

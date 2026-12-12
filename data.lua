@@ -2,8 +2,8 @@
 -- Creates resource-dropping enemy variants to replace resource patches
 
 local util = require("__core__/lualib/util")
-local config = require("__biters-for-resources__/config")
-local graphics = require("__biters-for-resources__/graphics")
+local config = require("__biters-for-resources-rebalanced-and-extended-fork__/config")
+local graphics = require("__biters-for-resources-rebalanced-and-extended-fork__/graphics")
 local enemy_autoplace = require("__base__/prototypes/entity/enemy-autoplace-utils")
 
 -- =============================================================================
@@ -52,7 +52,7 @@ local function make_loot(item_name, size, entity_multiplier, resource_name)
   local res_mult = get_resource_multiplier(resource_name or item_name)
   local count_min = math.max(1, math.floor(config.BASE_LOOT_MIN * loot_scaling[size] * entity_multiplier * res_mult))
   local count_max = math.max(1, math.floor(config.BASE_LOOT_MAX * loot_scaling[size] * entity_multiplier * res_mult))
-  return {{item = item_name, probability = 1, count_min = count_min, count_max = count_max}}
+  return {{type = "item", name = item_name, independent_probability = 1, amount_min = count_min, amount_max = count_max}}
 end
 
 -- Create loot table for spawners (uses spawner multiplier and scaling)
@@ -67,7 +67,7 @@ local function make_spawner_loot(item_name, resource_name)
 
   local count_min = math.max(1, math.floor(spawner_multiplier * avg_scaling * res_mult))
   local count_max = math.max(1, math.floor(count_min * config.SPAWNER_LOOT_RANGE_FACTOR))
-  return {{item = item_name, probability = 1, count_min = count_min, count_max = count_max}}
+  return {{type = "item", name = item_name, independent_probability = 1, amount_min = count_min, amount_max = count_max}}
 end
 
 -- =============================================================================
@@ -76,17 +76,31 @@ end
 
 local function make_resource_icon(original, item_name)
   local filename = "__base__/graphics/icons/" .. item_name .. ".png"
+  local icon_size = 64
 
   -- Crude oil uses fluid icon instead of barrel icon for simplicity
   if item_name == "variant-crude-oil-barrel" then
     filename = "__base__/graphics/icons/fluid/crude-oil.png"
+  elseif data.raw.item[item_name] then
+    local item_proto = data.raw.item[item_name]
+    if item_proto.icon then
+      filename = item_proto.icon
+      icon_size = item_proto.icon_size or 64
+    elseif item_proto.icons and item_proto.icons[1] and item_proto.icons[1].icon then
+      filename = item_proto.icons[1].icon
+      icon_size = item_proto.icons[1].icon_size or item_proto.icon_size or 64
+    end
   end
+
+  -- Масштабируем иконку ресурса так, чтобы она всегда занимала 16x16 пикселей в углу иконки кусаки
+  local scale = 16 / icon_size
 
   return {
     {icon = original},
-    {icon = filename, scale = 0.25, shift = {-8, 8}, icon_size = 64}
+    {icon = filename, scale = scale, shift = {-8, 8}, icon_size = icon_size}
   }
 end
+
 
 -- =============================================================================
 -- Elite Enemy Functions
@@ -120,33 +134,35 @@ local function apply_elite_stats(entity, is_turret)
   end
 
   -- Apply visual tint modification (brighter/glowing effect)
-  if entity.run_animation then
-    local function apply_tint_to_layers(animation)
-      if animation.layers then
-        for _, layer in pairs(animation.layers) do
-          if layer.tint then
-            layer.tint.r = (layer.tint.r or 1) * config.ELITE_TINT.r
-            layer.tint.g = (layer.tint.g or 1) * config.ELITE_TINT.g
-            layer.tint.b = (layer.tint.b or 1) * config.ELITE_TINT.b
-          else
-            layer.tint = util.copy(config.ELITE_TINT)
-          end
+  local elite_tint = {r = 1.0, g = 0.85, b = 0.2, a = 1.0} -- Яркий золотистый оттенок
+  local function recolor_animation(anim)
+    if not anim then return end
+    if anim.layers then
+      for i, layer in pairs(anim.layers) do
+        -- Перекрашиваем только второй слой (маску панциря) или основной слой, не трогая тень
+        if not layer.draw_as_shadow and i == 2 then
+          layer.apply_runtime_tint = false
+          layer.tint = elite_tint
         end
       end
     end
-    apply_tint_to_layers(entity.run_animation)
+  end
+
+  recolor_animation(entity.run_animation)
+  if entity.attack_parameters and entity.attack_parameters.animation then
+    recolor_animation(entity.attack_parameters.animation)
   end
 end
-
 -- Multiply loot amounts for elite enemies
 local function make_elite_loot(base_loot)
   local elite_loot = util.copy(base_loot)
   for _, loot_entry in pairs(elite_loot) do
-    loot_entry.count_min = loot_entry.count_min * config.ELITE_LOOT_MULTIPLIER
-    loot_entry.count_max = loot_entry.count_max * config.ELITE_LOOT_MULTIPLIER
+    loot_entry.amount_min = loot_entry.amount_min * config.ELITE_LOOT_MULTIPLIER
+    loot_entry.amount_max = loot_entry.amount_max * config.ELITE_LOOT_MULTIPLIER
   end
   return elite_loot
 end
+
 
 -- =============================================================================
 -- Unit Creation Functions
@@ -228,6 +244,7 @@ local function make_worm_copy(resource, item_name, size, resource_name, expr_nam
   worm.loot = make_loot(item_name, size, worm_multiplier, resource_name)
   worm.icons = make_resource_icon(worm.icon, item_name)
   worm.icon = nil
+  worm.autoplace = nil
 
   -- Keep original autoplace to preserve tier-based spawning (small near spawn, behemoth far away)
   -- The original worm's autoplace already has the correct distance/evolution requirements
@@ -240,6 +257,9 @@ local function make_worm_copy(resource, item_name, size, resource_name, expr_nam
 
   data:extend{worm}
 end
+
+
+
 
 -- =============================================================================
 -- Spawner Creation
@@ -312,7 +332,23 @@ end
 -- Track processed resources to avoid duplicates
 local processed_resources = {}
 
-local function enemies_for_resource(resource_name)
+local function get_resource_item(resource)
+  if not resource or not resource.minable then return nil end
+  if resource.minable.result then
+    return resource.minable.result
+  end
+  if resource.minable.results and resource.minable.results[1] then
+    local first = resource.minable.results[1]
+    if first.type == "item" and first.name then
+      return first.name
+    elseif type(first[1]) == "string" then
+      return first[1]
+    end
+  end
+  return nil
+end
+
+function enemies_for_resource(resource_name)
   -- Skip if already processed
   if processed_resources[resource_name] then
     return
@@ -325,7 +361,7 @@ local function enemies_for_resource(resource_name)
     return
   end
 
-  local item_name = resource.minable and resource.minable.result
+  local item_name = get_resource_item(resource)
   if not item_name then
     log("Biters for Resources: Resource '" .. resource_name .. "' has no minable result, skipping")
     return
@@ -393,19 +429,26 @@ end
 -- Auto-Detect Modded Resources
 -- =============================================================================
 
+local nauvis_controls = data.raw.planet and data.raw.planet.nauvis
+  and data.raw.planet.nauvis.map_gen_settings
+  and data.raw.planet.nauvis.map_gen_settings.autoplace_controls
+
 if auto_detect_resources then
   for name, resource in pairs(data.raw.resource) do
-    if resource.minable
-       and resource.minable.result
+    local is_on_nauvis = (not nauvis_controls) or (nauvis_controls[name] ~= nil)
+    local item_name = get_resource_item(resource)
+    if item_name
        and resource.autoplace
        and not processed_resources[name]
-       and data.raw.item[resource.minable.result]
+       and is_on_nauvis
+       and data.raw.item[item_name]
     then
       log("Biters for Resources: Auto-detected modded resource '" .. name .. "'")
       enemies_for_resource(name)
     end
   end
 end
+
 
 -- =============================================================================
 -- Disable Vanilla Enemy Spawning

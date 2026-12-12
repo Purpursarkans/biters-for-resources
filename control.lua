@@ -205,6 +205,104 @@ local function track_resources_gained(resource_name, amount)
   stats.resources_gained[resource_name] = stats.resources_gained[resource_name] + amount
 end
 
+
+
+-- =============================================================================
+-- Map Tags for Resource Spawners (searchable via Ctrl+F on map)
+-- =============================================================================
+
+local function get_spawner_resource(entity_name)
+  return entity_name:match("^biter%-spawner%-(.+)$")
+      or entity_name:match("^spitter%-spawner%-(.+)$")
+end
+
+local function get_resource_signal(resource_name)
+  if resource_name == "crude-oil" then
+    return {type = "fluid", name = "crude-oil"}
+  end
+  local proto = prototypes.entity[resource_name]
+  if proto and proto.mineable_properties and proto.mineable_properties.products then
+    local prod = proto.mineable_properties.products[1]
+    if prod then
+      return {type = prod.type, name = prod.name}
+    end
+  end
+  if prototypes.item[resource_name] then
+    return {type = "item", name = resource_name}
+  end
+  return nil
+end
+
+local function create_spawner_tag(entity)
+  if not entity or not entity.valid then return end
+  local resource_name = get_spawner_resource(entity.name)
+  if not resource_name then return end
+
+  local surface = entity.surface
+  local force = game.forces["player"]
+  if not force then return end
+
+  -- Проверяем, есть ли уже метка этого ресурса в радиусе 16 тайлов
+  local existing = force.find_chart_tags(surface, {
+    {entity.position.x - 16, entity.position.y - 16},
+    {entity.position.x + 16, entity.position.y + 16}
+  })
+  for _, tag in pairs(existing) do
+    if tag.valid and tag.text == resource_name then
+      return
+    end
+  end
+
+  local signal = get_resource_signal(resource_name)
+  force.add_chart_tag(surface, {
+    position = entity.position,
+    icon = signal,
+    text = resource_name
+  })
+end
+
+local function remove_spawner_tag(entity)
+  if not entity or not entity.valid or entity.type ~= "unit-spawner" then return end
+  local resource_name = get_spawner_resource(entity.name)
+  if not resource_name then return end
+
+  local force = game.forces["player"]
+  local surface = entity.surface
+  if not force or not surface then return end
+
+  -- Ищем все метки этого ресурса в радиусе 24 тайлов от убитого улья
+  local tags = force.find_chart_tags(surface, {
+    {entity.position.x - 24, entity.position.y - 24},
+    {entity.position.x + 24, entity.position.y + 24}
+  })
+
+  for _, tag in pairs(tags) do
+    if tag.valid and tag.text == resource_name then
+      -- Проверяем, остались ли живые ульи этого же ресурса вокруг САМОЙ метки (в радиусе 18 тайлов)
+      local spawners_near_tag = surface.find_entities_filtered{
+        position = tag.position,
+        radius = 18,
+        type = "unit-spawner"
+      }
+
+      local any_alive = false
+      for _, sp in pairs(spawners_near_tag) do
+        if sp.valid and sp.unit_number ~= entity.unit_number and sp.health > 0 and get_spawner_resource(sp.name) == resource_name then
+          any_alive = true
+          break
+        end
+      end
+
+      -- Если вокруг метки не осталось ни одного живого улья этого ресурса — удаляем метку
+      if not any_alive then
+        tag.destroy()
+      end
+    end
+  end
+end
+
+
+
 -- =============================================================================
 -- Entity Death Handler
 -- =============================================================================
@@ -214,6 +312,8 @@ local function on_entity_died(event)
   if not entity or not entity.valid then
     return
   end
+
+  remove_spawner_tag(entity)
 
   local entity_name = entity.name
 
@@ -415,3 +515,71 @@ script.on_event(defines.events.on_entity_died, on_entity_died)
 -- Register console commands
 commands.add_command("bfr-stats", {"command-description.bfr-stats"}, cmd_bfr_stats)
 commands.add_command("bfr-reset-stats", {"command-description.bfr-reset-stats"}, cmd_bfr_reset_stats)
+
+
+local function get_worm_size_for_position(pos)
+  local dist = math.sqrt(pos.x * pos.x + pos.y * pos.y)
+  if dist < 250 then
+    return "small"
+  elseif dist < 500 then
+    return "medium"
+  elseif dist < 900 then
+    return "big"
+  else
+    return "behemoth"
+  end
+end
+
+local function spawn_worms_for_chunk(surface, area)
+  if surface.name ~= "nauvis" then return end
+
+  local spawners = surface.find_entities_filtered{
+    area = area,
+    type = "unit-spawner"
+  }
+
+  for _, spawner in pairs(spawners) do
+    if spawner.valid then
+      local resource_name = get_spawner_resource(spawner.name)
+      if resource_name and math.random(100) <= 35 then
+        local item_name = (resource_name == "crude-oil") and "variant-crude-oil-barrel" or resource_name
+        local size = get_worm_size_for_position(spawner.position)
+        local worm_name = size .. "-worm-turret-" .. item_name
+
+        if prototypes.entity[worm_name] then
+          local spawn_pos = surface.find_non_colliding_position(worm_name, spawner.position, 6, 1)
+          if spawn_pos then
+            surface.create_entity{
+              name = worm_name,
+              position = spawn_pos,
+              force = spawner.force
+            }
+          end
+        end
+      end
+    end
+  end
+end
+
+script.on_event(defines.events.on_chunk_charted, function(event)
+  local surface = game.get_surface(event.surface_index)
+  if not surface then return end
+
+  local spawners = surface.find_entities_filtered{
+    area = event.area,
+    type = "unit-spawner"
+  }
+  for _, spawner in pairs(spawners) do
+    create_spawner_tag(spawner)
+  end
+end)
+
+script.on_event(defines.events.on_biter_base_built, function(event)
+  if event.entity and event.entity.valid and event.entity.type == "unit-spawner" then
+    create_spawner_tag(event.entity)
+  end
+end)
+
+script.on_event(defines.events.on_chunk_generated, function(event)
+  spawn_worms_for_chunk(event.surface, event.area)
+end)
